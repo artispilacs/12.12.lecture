@@ -20,31 +20,35 @@ export default function Home() {
   const [user, setUser] = useState<GitHubUser | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [stored, setStored] = useState<{ requestId: number; statusCode: number | null; responseTimeMs: number; data: unknown } | null>(null);
 
   async function searchUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!username.trim()) return;
+    if (!username.trim() || loading) return;
 
     setLoading(true);
     setError("");
     setUser(null);
+    setStored(null);
 
     try {
-      const response = await fetch(
-        `https://api.github.com/users/${encodeURIComponent(username.trim())}`
-      );
+      const response = await fetch("/api/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: username.trim() }),
+      });
+      const result = await response.json();
 
-      if (response.status === 404) {
-        throw new Error("User not found");
+      if (result.requestId != null) {
+        setStored(result);
       }
 
       if (!response.ok) {
-        throw new Error(`API error: ${response.status}`);
+        throw new Error(result.error || `API error: ${response.status}`);
       }
 
-      const data = await response.json();
-      setUser(data);
+      setUser(result.data);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong"
@@ -74,6 +78,7 @@ export default function Home() {
             placeholder="Enter GitHub username"
             aria-label="GitHub username"
             required
+            maxLength={39}
             className="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded-lg p-3"
           />
 
@@ -148,6 +153,19 @@ export default function Home() {
               API request successful
             </p>
           </div>
+        )}
+
+        {stored && (
+          <section aria-live="polite" className="mt-6 bg-slate-800 rounded-xl p-5">
+            <h2 className="text-xl font-semibold text-green-400">Request and output saved to database</h2>
+            <p className="text-slate-300 mt-2 text-sm">
+              Record ID: {stored.requestId} | GitHub status: {stored.statusCode ?? "Network error"} | {stored.responseTimeMs} ms
+            </p>
+            <details className="mt-4">
+              <summary className="cursor-pointer text-blue-400">View stored JSON output</summary>
+              <pre className="mt-3 p-3 bg-slate-950 rounded-lg text-xs overflow-auto max-h-80">{JSON.stringify(stored.data, null, 2)}</pre>
+            </details>
+          </section>
         )}
 
         <footer className="text-center text-slate-500 mt-10 text-sm">
